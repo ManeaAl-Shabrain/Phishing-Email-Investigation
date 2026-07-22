@@ -1,0 +1,40 @@
+title: Inbound Phishing Email - Failed Authentication with Malicious URL or Attachment
+id: 4d0f71c3-5a92-4eb6-9d44-9f715ebc3a64
+status: experimental
+description: |
+  Detects inbound email that fails sender authentication (DMARC/SPF/DKIM) and carries a URL or
+  attachment that the mail security stack verdicts as malicious/phish. This is the delivery-stage
+  detection (T1566). It requires email telemetry (Microsoft Defender for Office 365 Advanced
+  Hunting EmailEvents) that is not available on-prem, so it is authored here and shipped as the
+  KQL "prod track"; validate it if you have an M365 / Defender for O365 tenant.
+references:
+  - https://attack.mitre.org/techniques/T1566/001/
+  - https://attack.mitre.org/techniques/T1566/002/
+  - https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-emailevents-table
+author: Manea Al-Shabrain
+date: 2026-07-21
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.t1566.002
+logsource:
+  product: m365
+  service: threat_management
+detection:
+  selection_auth_fail:
+    - DmarcResult: 'Fail'
+    - SpfResult: 'Fail'
+  selection_malicious:
+    - ThreatTypes|contains: 'Phish'
+    - ThreatTypes|contains: 'Malware'
+    - UrlThreatType: 'Phishing'
+  condition: selection_auth_fail and selection_malicious
+fields:
+  - SenderFromAddress
+  - SenderMailFromDomain
+  - RecipientEmailAddress
+  - Subject
+  - Url
+falsepositives:
+  - Legitimate senders with broken DMARC/SPF alignment (misconfigured marketing platforms) can fail auth without being malicious - which is why this rule also requires a malicious URL/attachment verdict, not auth failure alone.
+level: high

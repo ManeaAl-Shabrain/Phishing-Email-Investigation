@@ -1,0 +1,39 @@
+title: DNS Query to Known Phishing / Campaign Infrastructure
+id: 2b8d5fa1-3e70-4c94-8b22-7d5f3c9a1e42
+status: experimental
+description: |
+  Detects an endpoint resolving a domain that appears in the case IOC set (the phishing landing
+  page, redirector, or C2 extracted in Phase C/D). This is a threat-intel / IOC-driven detection:
+  after a click, the victim host performs a DNS lookup for the phishing infrastructure, which
+  Sysmon records as EID 22 (DnsQuery). In the GoPhish validation, populate QueryName with the
+  campaign host so the click stage is proven to fire in-lab.
+references:
+  - https://attack.mitre.org/techniques/T1204/001/
+  - https://attack.mitre.org/techniques/T1071/001/
+author: Manea Al-Shabrain
+date: 2026-07-21
+tags:
+  - attack.execution
+  - attack.t1204.001
+  - attack.command_and_control
+  - attack.t1071.001
+logsource:
+  category: dns_query
+  product: windows
+detection:
+  selection:
+    QueryName|contains:
+      # --- corpus IOCs (Phase C): the campaign domains to hunt for ---
+      - 'knowledgechakra.com'            # S1 - scam sender / landing infra
+      - 'forms.gle'                      # S1 - Google Form data-harvest (scope to the case URL)
+      - 'it-servicedesk-verify.example'  # S3 - fake credential page (synthetic)
+      - 'sso-account-security.example'   # S3 - attacker Reply-To/Return-Path (synthetic)
+  condition: selection
+fields:
+  - Image
+  - QueryName
+  - QueryResults
+  - User
+falsepositives:
+  - A benign lookalike domain accidentally added to the IOC list. Keep the IOC list curated and expire indicators; correlate with a preceding user click / mail event before escalating.
+level: high

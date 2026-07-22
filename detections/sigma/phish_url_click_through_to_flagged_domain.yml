@@ -1,0 +1,35 @@
+title: User Clicked a URL in Email That Resolved to a Flagged Domain
+id: 5e1a82d4-6ba3-4fc7-8e55-a0826fcd4b75
+status: experimental
+description: |
+  Detects a user actually clicking a link in an email (Safe Links / UrlClickEvents) where the
+  click was allowed through to a domain later verdicted as phishing, or where the user clicked
+  despite a block-page warning. This is the click stage (T1204.001) at the mail layer and is the
+  earliest cloud-side signal that a delivery-stage detection was missed. Prod track (Defender for
+  Office 365 UrlClickEvents); pairs with the endpoint DNS/EID-22 rule for defense in depth.
+references:
+  - https://attack.mitre.org/techniques/T1204/001/
+  - https://learn.microsoft.com/en-us/defender-xdr/advanced-hunting-urlclickevents-table
+author: Manea Al-Shabrain
+date: 2026-07-21
+tags:
+  - attack.execution
+  - attack.t1204.001
+logsource:
+  product: m365
+  service: threat_management
+detection:
+  selection:
+    ActionType: 'ClickAllowed'
+    ThreatTypes|contains: 'Phish'
+  selection_override:
+    IsClickedThrough: '1'
+  condition: selection or selection_override
+fields:
+  - AccountUpn
+  - Url
+  - ActionType
+  - IsClickedThrough
+falsepositives:
+  - Security analysts and mail admins detonating/clicking reported URLs during triage. Exclude known SOC accounts and sandbox source IPs.
+level: high

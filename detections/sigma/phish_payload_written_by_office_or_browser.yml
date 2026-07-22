@@ -1,0 +1,59 @@
+title: Executable or Script Payload Dropped by Office or Browser
+id: 3c9e60b2-4f81-4da5-9c33-8e604dab2f53
+status: experimental
+description: |
+  Detects a Microsoft Office application or a browser writing an executable/script file into a
+  user-writable staging directory (Temp, Downloads, AppData, Public). Phishing payloads are
+  frequently dropped this way after a macro runs or a link is followed (HTML smuggling, drive-by
+  download), before execution. Sysmon EID 11 (FileCreate) makes this visible on the endpoint.
+references:
+  - https://attack.mitre.org/techniques/T1105/
+  - https://attack.mitre.org/techniques/T1566/
+author: Manea Al-Shabrain
+date: 2026-07-21
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.command_and_control
+  - attack.t1105
+logsource:
+  category: file_event
+  product: windows
+detection:
+  selection_source:
+    Image|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\chrome.exe'
+      - '\msedge.exe'
+      - '\firefox.exe'
+  selection_target:
+    TargetFilename|contains:
+      - '\Temp\'
+      - '\Downloads\'
+      - '\AppData\Local\'
+      - '\AppData\Roaming\'
+      - '\Users\Public\'
+    TargetFilename|endswith:
+      - '.exe'
+      - '.dll'
+      - '.scr'
+      - '.js'
+      - '.jse'
+      - '.vbs'
+      - '.vbe'
+      - '.hta'
+      - '.ps1'
+      - '.lnk'
+      - '.iso'
+      - '.img'
+  condition: selection_source and selection_target
+fields:
+  - Image
+  - TargetFilename
+  - User
+falsepositives:
+  - Browsers legitimately save installers to Downloads. Pair with a preceding phishing mail/click or with the Office-parent execution rule; scope out known software-distribution flows.
+level: medium

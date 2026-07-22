@@ -1,0 +1,57 @@
+title: Office Application Spawns Script Interpreter or LOLBin (Macro Phishing Execution)
+id: 1a7c4e90-2f6b-4d83-9a11-6c4e2b8f0d31
+status: experimental
+description: |
+  Detects a Microsoft Office application (Word, Excel, PowerPoint, Outlook, OneNote, Publisher,
+  Visio) spawning a command or scripting interpreter / LOLBin. This is the classic macro-enabled
+  phishing execution chain: the victim opens the attached document, clicks "Enable Content", and
+  the VBA macro launches a downloader or payload. It is the highest-fidelity, endpoint-visible
+  signal of a successful phishing attachment (T1566.001 -> T1204.002), and the one this lab
+  validates directly against the controlled GoPhish campaign.
+references:
+  - https://attack.mitre.org/techniques/T1204/002/
+  - https://attack.mitre.org/techniques/T1566/001/
+  - https://redcanary.com/threat-detection-report/techniques/phishing/
+author: Manea Al-Shabrain
+date: 2026-07-21
+tags:
+  - attack.initial_access
+  - attack.t1566.001
+  - attack.execution
+  - attack.t1204.002
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_parent:
+    ParentImage|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\onenote.exe'
+      - '\mspub.exe'
+      - '\visio.exe'
+  selection_child:
+    Image|endswith:
+      - '\cmd.exe'
+      - '\powershell.exe'
+      - '\pwsh.exe'
+      - '\wscript.exe'
+      - '\cscript.exe'
+      - '\mshta.exe'
+      - '\rundll32.exe'
+      - '\regsvr32.exe'
+      - '\bitsadmin.exe'
+      - '\certutil.exe'
+      - '\schtasks.exe'
+      - '\curl.exe'
+  condition: selection_parent and selection_child
+fields:
+  - ParentImage
+  - Image
+  - CommandLine
+  - User
+falsepositives:
+  - Rare enterprise Office add-ins/templates legitimately shell out. Baseline per environment and exclude known-good, signed add-in parents rather than loosening the child-process list.
+level: high

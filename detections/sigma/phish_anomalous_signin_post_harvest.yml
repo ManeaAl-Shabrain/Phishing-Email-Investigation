@@ -1,0 +1,36 @@
+title: Successful Sign-in From New Country Shortly After a Phishing Click (Credential Harvest)
+id: 6f2b93e5-7cb4-40d8-9f66-b1937ade5c86
+status: experimental
+description: |
+  Detects a successful interactive sign-in from an unfamiliar country/ASN for a user who recently
+  interacted with a phishing message - the tell-tale of a harvested credential being used by the
+  attacker (T1078). This is the harvest/impact stage. Best served by Entra ID risky sign-ins /
+  Sentinel SigninLogs; authored here as the prod-track KQL. In-lab, approximate it with the
+  GoPhish credential capture + a logon from the attacker (Kali) host.
+references:
+  - https://attack.mitre.org/techniques/T1078/
+  - https://attack.mitre.org/techniques/T1586/
+author: Manea Al-Shabrain
+date: 2026-07-21
+tags:
+  - attack.initial_access
+  - attack.t1078
+  - attack.credential_access
+logsource:
+  product: azure
+  service: signinlogs
+detection:
+  selection:
+    ResultType: '0'
+  filter_known_locations:
+    LocationDetails.countryOrRegion:
+      - 'SA'   # baseline: the user's normal country/countries - tune to your org
+  condition: selection and not filter_known_locations
+fields:
+  - UserPrincipalName
+  - IPAddress
+  - LocationDetails.countryOrRegion
+  - AppDisplayName
+falsepositives:
+  - Legitimate travel or VPN egress in a new country. Correlate strictly with a preceding phishing mail/click for the same user, and combine with impossible-travel (velocity) logic before escalating.
+level: medium

@@ -1,0 +1,5 @@
+# phish_triage.py dependencies
+# The script runs with the standard library alone (parse + score + report).
+# These two only unlock optional API enrichment and .env key loading:
+requests>=2.31
+python-dotenv>=1.0

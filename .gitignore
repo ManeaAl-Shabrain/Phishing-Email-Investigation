@@ -1,0 +1,32 @@
+# --- SAFETY: never publish live malware or secrets ---
+# Raw phishing samples & payloads (analysis + defanged IOCs go in the repo, not the malware)
+samples/*.eml
+samples/*.msg
+samples/*.docm
+samples/*.xlsm
+samples/*.pdf
+samples/*.iso
+samples/*.zip
+samples/*.html
+samples/*.bin
+!samples/README.md
+!samples/manifest.md
+
+# Detonation / analysis raw output
+analysis/**/*.pcap
+analysis/**/*.bin
+
+# Secrets
+automation/.env
+*.key
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+Thumbs.db
+.DS_Store
+.claude/

@@ -1,0 +1,82 @@
+====================================================================
+ Splunk SPL detections  -  phishing kill chain (ENDPOINT / in-lab track)
+ converted from ../sigma/*.yml     (sigma convert -t splunk ../sigma/)
+====================================================================
+ These are the detections you can VALIDATE in the SOC lab, because the
+ telemetry lives on the victim endpoint (WIN11-01) that already forwards
+ Sysmon to Splunk. The delivery/click/harvest rules that need email
+ telemetry live in ../kql/detections.kql (prod track).
+
+ Lab assumptions (same as Project 2):
+   - Sysmon events:   index=main source="*Sysmon/Operational"
+   - Security events: index=main source="WinEventLog:Security"
+   - Splunk Add-on for Sysmon installed (clean Image / ParentImage /
+     CommandLine / TargetFilename / QueryName / DestinationIp fields).
+ Each query is a stand-alone search you can Save As > Alert.
+====================================================================
+
+
+-- [1] T1204.002  Office application spawns a script host / LOLBin ----------
+--     (macro-enabled phishing execution — the primary in-lab validation)
+index=main source="*Sysmon/Operational" EventCode=1
+  (ParentImage="*\\winword.exe" OR ParentImage="*\\excel.exe" OR ParentImage="*\\powerpnt.exe"
+   OR ParentImage="*\\outlook.exe" OR ParentImage="*\\onenote.exe" OR ParentImage="*\\mspub.exe"
+   OR ParentImage="*\\visio.exe")
+  (Image="*\\cmd.exe" OR Image="*\\powershell.exe" OR Image="*\\pwsh.exe"
+   OR Image="*\\wscript.exe" OR Image="*\\cscript.exe" OR Image="*\\mshta.exe"
+   OR Image="*\\rundll32.exe" OR Image="*\\regsvr32.exe" OR Image="*\\bitsadmin.exe"
+   OR Image="*\\certutil.exe" OR Image="*\\schtasks.exe" OR Image="*\\curl.exe")
+| table _time host User ParentImage Image CommandLine
+
+
+-- [2] T1204.001 / T1071  DNS query to phishing / campaign infrastructure ---
+--     Sysmon EID 22. Corpus IOC sweep (S1/S3 domains). In the isolated lab this
+--     returns 0 (no exposure) - a valid "no other victim" result to report.
+index=main source="*Sysmon/Operational" EventCode=22
+  (QueryName="*knowledgechakra.com*"
+   OR QueryName="*forms.gle*"
+   OR QueryName="*it-servicedesk-verify.example*"
+   OR QueryName="*sso-account-security.example*")
+| table _time host User Image QueryName QueryResults
+
+
+-- [2b] T1204.001 / T1071  Direct connection to campaign host (EID 3) -------
+--      Fires in Phase E when S2's macro calls back to the lab web server by IP.
+index=main source="*Sysmon/Operational" EventCode=3 DestinationIp="192.168.10.30"
+| stats count values(Image) as process by host, DestinationIp, DestinationPort
+
+
+-- [3] T1105  Executable / script payload dropped by Office or browser ------
+index=main source="*Sysmon/Operational" EventCode=11
+  (Image="*\\winword.exe" OR Image="*\\excel.exe" OR Image="*\\powerpnt.exe"
+   OR Image="*\\outlook.exe" OR Image="*\\chrome.exe" OR Image="*\\msedge.exe"
+   OR Image="*\\firefox.exe")
+  (TargetFilename="*\\Temp\\*" OR TargetFilename="*\\Downloads\\*"
+   OR TargetFilename="*\\AppData\\Local\\*" OR TargetFilename="*\\AppData\\Roaming\\*"
+   OR TargetFilename="*\\Users\\Public\\*")
+  (TargetFilename="*.exe" OR TargetFilename="*.dll" OR TargetFilename="*.scr"
+   OR TargetFilename="*.js" OR TargetFilename="*.jse" OR TargetFilename="*.vbs"
+   OR TargetFilename="*.vbe" OR TargetFilename="*.hta" OR TargetFilename="*.ps1"
+   OR TargetFilename="*.lnk" OR TargetFilename="*.iso" OR TargetFilename="*.img")
+| table _time host User Image TargetFilename
+
+
+-- [4] Correlated: click -> execution within 5 min on the same host ---------
+--     Higher-fidelity phishing-success signal (chains [2]/[2b] with [1]).
+index=main source="*Sysmon/Operational" (EventCode=22 OR EventCode=3 OR EventCode=1)
+| eval stage=case(
+    EventCode=22 AND (like(QueryName,"%gophish%") OR like(QueryName,"%REPLACE-phishing-landing-domain%")), "click",
+    EventCode=1 AND (like(ParentImage,"%winword.exe%") OR like(ParentImage,"%excel.exe%")) AND
+      (like(Image,"%powershell.exe%") OR like(Image,"%cmd.exe%") OR like(Image,"%mshta.exe%")), "exec")
+| where isnotnull(stage)
+| transaction host maxspan=5m
+| where eventcount>=2 AND match(mvjoin(stage," "), "click.*exec|exec.*click")
+| table _time host stage ParentImage Image QueryName CommandLine
+
+
+-- [5] T1078 (in-lab approximation)  Logon from the attacker host post-harvest
+--     After GoPhish captures creds, a logon (type 3/10) from Kali proves reuse.
+index=main source="WinEventLog:Security" (EventCode=4624 OR EventCode=4625)
+  Source_Network_Address="192.168.10.30"
+| table _time host EventCode Account_Name Logon_Type Source_Network_Address
+| sort _time

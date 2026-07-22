@@ -1,0 +1,59 @@
+// ====================================================================
+//  KQL detections  -  phishing kill chain (CLOUD / prod track)
+//  converted from ../sigma/*.yml   (sigma convert -t kusto ../sigma/)
+// ====================================================================
+//  These target email + identity telemetry that does NOT exist on-prem,
+//  so they are the "how you deploy this in an enterprise" track (bonus,
+//  same idea as Project 2's KQL). Tables:
+//    [MDO]      Microsoft Defender for Office 365 - Advanced Hunting
+//               (EmailEvents, EmailUrlInfo, EmailAttachmentInfo, UrlClickEvents)
+//    [MDE]      Defender for Endpoint (DeviceProcessEvents, DeviceNetworkEvents)
+//    [Sentinel] Entra ID sign-ins (SigninLogs)
+//  Validate these only if you have an M365 / Defender for O365 tenant.
+// ====================================================================
+
+
+// [1] T1204.002  Office spawns a script host / LOLBin        [MDE]
+//     (endpoint execution — the cloud twin of SPL [1])
+DeviceProcessEvents
+| where InitiatingProcessFileName in~ ("winword.exe","excel.exe","powerpnt.exe","outlook.exe","onenote.exe","mspub.exe","visio.exe")
+| where FileName in~ ("cmd.exe","powershell.exe","pwsh.exe","wscript.exe","cscript.exe","mshta.exe","rundll32.exe","regsvr32.exe","bitsadmin.exe","certutil.exe","schtasks.exe","curl.exe")
+| project Timestamp, DeviceName, AccountName, InitiatingProcessFileName, FileName, ProcessCommandLine
+
+
+// [4] T1566.001/.002  Inbound phish: failed auth + malicious URL/attachment  [MDO]
+EmailEvents
+| where (DmarcResult == "Fail" or SpfResult == "Fail")
+| where ThreatTypes has_any ("Phish","Malware") or MalwareFilterVerdict != ""
+| project Timestamp, SenderFromAddress, SenderMailFromDomain, RecipientEmailAddress, Subject, ThreatTypes, DeliveryAction, NetworkMessageId
+| join kind=leftouter (EmailUrlInfo | project NetworkMessageId, Url) on NetworkMessageId
+| project Timestamp, SenderFromAddress, RecipientEmailAddress, Subject, ThreatTypes, DeliveryAction, Url
+
+
+// [4b] Malicious ATTACHMENT delivered                        [MDO]
+EmailAttachmentInfo
+| where ThreatTypes has "Malware" or ThreatTypes has "Phish"
+| project Timestamp, SenderFromAddress, RecipientEmailAddress, FileName, FileType, SHA256, ThreatTypes
+
+
+// [5] T1204.001  User clicked a phishing URL (Safe Links)    [MDO]
+UrlClickEvents
+| where ThreatTypes has "Phish" and (ActionType == "ClickAllowed" or IsClickedThrough == 1)
+| project Timestamp, AccountUpn, Url, ActionType, IsClickedThrough, UrlChain
+
+
+// [2] T1204.001 / T1071  Endpoint DNS to campaign infra      [MDE]
+//     populate with your Phase C/D IOC domains
+DeviceNetworkEvents
+| where RemoteUrl has_any ("REPLACE-phishing-landing-domain","REPLACE-redirector-domain","gophish.soclab.local")
+| project Timestamp, DeviceName, InitiatingProcessFileName, RemoteUrl, RemoteIP, RemotePort
+
+
+// [6] T1078  Successful sign-in from a new country post-click [Sentinel]
+let known_countries = dynamic(["SA"]);   // baseline to the user's normal country/countries
+SigninLogs
+| where ResultType == 0
+| extend Country = tostring(LocationDetails.countryOrRegion)
+| where Country !in (known_countries)
+| project TimeGenerated, UserPrincipalName, IPAddress, Country, AppDisplayName, RiskLevelDuringSignIn
+| sort by TimeGenerated desc
